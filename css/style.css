@@ -709,3 +709,12 @@ button:active { transform: translateY(0); }
         word-wrap: break-word !important;
     }
 }
+@media print {
+    #printArea thead {
+        display: table-header-group !important;
+    }
+    #printArea tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+}
