@@ -1635,15 +1635,46 @@ function generateSingleStickerHtml(code, itemName, itemPrice) {
     if (s.showCode) footerParts.push(code);
     if (s.showPrice) footerParts.push(itemPrice + ' ج.م');
 
-    const barWidthPct = Math.min(95, Math.max(30, Math.round((parseFloat(s.barWidth) || 1.5) * 50)));
-    const barHeightPx = Math.min(70, Math.max(12, parseInt(s.barHeight) || 28));
+    // ملء عرض الاستيكر بالكامل وزيادة وضوح الخطوط
+    const barWidthPct = Math.min(96, Math.max(70, Math.round((parseFloat(s.barWidth) || 1.8) * 52)));
+    const barHeightPx = Math.min(85, Math.max(36, parseInt(s.barHeight) || 44));
+    const compSize = Math.max(10, parseFloat(s.companyFontSize) || 11);
+    const nameSize = Math.max(12, parseFloat(s.nameFontSize) || 13);
+    const footSize = Math.max(11, parseFloat(s.footerFontSize) || 11.5);
 
     return '<div class="single-barcode-sticker" style="font-family:Tahoma, Arial, sans-serif; color:#000; background:#fff; overflow:hidden;">' +
-        (s.showCompany ? '<div style="font-size:' + s.companyFontSize + 'px; font-weight:bold; line-height:1.1; white-space:nowrap; width:100%; text-align:center;">' + COMPANY_INFO.name + '</div>' : '') +
-        (s.showName ? '<div style="font-size:' + s.nameFontSize + 'px; font-weight:900; line-height:1.15; margin:0.4mm 0; white-space:nowrap; width:100%; text-align:center;">' + itemName + '</div>' : '') +
+        (s.showCompany ? '<div style="font-size:' + compSize + 'px; font-weight:900; line-height:1.1; white-space:nowrap; width:100%; text-align:center;">' + COMPANY_INFO.name + '</div>' : '') +
+        (s.showName ? '<div style="font-size:' + nameSize + 'px; font-weight:900; line-height:1.15; margin:0.5mm 0; white-space:nowrap; width:100%; text-align:center;">' + itemName + '</div>' : '') +
         '<div style="width:100%; text-align:center; line-height:0;"><img src="' + imgSrc + '" style="display:inline-block; width:' + barWidthPct + '% !important; height:' + barHeightPx + 'px !important; object-fit:fill !important;"></div>' +
-        (footerParts.length > 0 ? '<div style="font-size:' + (s.footerFontSize || 8.5) + 'px; font-weight:900; line-height:1.1; margin-top:0.4mm; width:100%; text-align:center;">' + footerParts.join(' | ') + '</div>' : '') +
+        (footerParts.length > 0 ? '<div style="font-size:' + footSize + 'px; font-weight:900; line-height:1.1; margin-top:0.5mm; width:100%; text-align:center; letter-spacing:0.5px;">' + footerParts.join(' | ') + '</div>' : '') +
     '</div>';
+}
+
+function getBarcodePrintCss(pageW, pageH, mode) {
+    // تقليل الارتفاع 0.5 مم في الطباعة لمنع سحب استيكر إضافي فارغ
+    const safeH = (pageH - 0.5).toFixed(1);
+    return '@page { size: ' + pageW + 'mm ' + pageH + 'mm !important; margin: 0mm !important; }' +
+        'html, body { width: ' + pageW + 'mm !important; margin: 0 !important; padding: 0 !important; }' +
+        '#printArea { width: ' + pageW + 'mm !important; margin: 0 !important; padding: 0 !important; display: block !important; }' +
+        '.single-barcode-sticker { ' +
+            'width: ' + pageW + 'mm !important; ' +
+            'height: ' + safeH + 'mm !important; ' +
+            'box-sizing: border-box !important; ' +
+            'padding: 0.5mm 1mm !important; ' +
+            'margin: 0 !important; ' +
+            'overflow: hidden !important; ' +
+            'display: flex !important; ' +
+            'flex-direction: column !important; ' +
+            'justify-content: space-between !important; ' +
+            'align-items: center !important; ' +
+            'text-align: center !important; ' +
+            'page-break-inside: avoid !important; ' +
+            'break-inside: avoid !important; ' +
+            'page-break-after: always !important; ' +
+            'break-after: page !important; ' +
+            (mode === 'vertical_rotate' ? 'transform: rotate(90deg) !important;' : '') +
+        '}' +
+        '.single-barcode-sticker:last-child { page-break-after: avoid !important; break-after: avoid !important; }';
 }
 
 function printProductBarcode(code, name, defaultQty) {
@@ -1661,12 +1692,7 @@ function printProductBarcode(code, name, defaultQty) {
     const pageW = mode === 'swap_dims' ? rawH : rawW;
     const pageH = mode === 'swap_dims' ? rawW : rawH;
 
-    setDynamicPageRule(
-        '@page { size: ' + pageW + 'mm ' + pageH + 'mm !important; margin: 0mm !important; }' +
-        'html, body, #printArea { width: ' + pageW + 'mm !important; height: auto !important; margin: 0 !important; padding: 0 !important; }' +
-        '.single-barcode-sticker { width: ' + pageW + 'mm !important; height: ' + pageH + 'mm !important; box-sizing: border-box !important; padding: 1mm 1.5mm !important; margin: 0 !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; text-align: center !important; page-break-after: always !important; break-after: page !important; page-break-inside: avoid !important; break-inside: avoid !important; ' + (mode === 'vertical_rotate' ? 'transform: rotate(90deg) !important;' : '') + ' }' +
-        '.single-barcode-sticker:last-child { page-break-after: auto !important; break-after: auto !important; }'
-    );
+    setDynamicPageRule(getBarcodePrintCss(pageW, pageH, mode));
 
     let printDiv = document.getElementById('printArea') || Object.assign(document.createElement('div'), { id: 'printArea' });
     document.body.appendChild(printDiv);
@@ -1687,12 +1713,7 @@ function printAllPurchaseInvoiceBarcodes() {
     const pageW = mode === 'swap_dims' ? rawH : rawW;
     const pageH = mode === 'swap_dims' ? rawW : rawH;
 
-    setDynamicPageRule(
-        '@page { size: ' + pageW + 'mm ' + pageH + 'mm !important; margin: 0mm !important; }' +
-        'html, body, #printArea { width: ' + pageW + 'mm !important; height: auto !important; margin: 0 !important; padding: 0 !important; }' +
-        '.single-barcode-sticker { width: ' + pageW + 'mm !important; height: ' + pageH + 'mm !important; box-sizing: border-box !important; padding: 1mm 1.5mm !important; margin: 0 !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: center !important; text-align: center !important; page-break-after: always !important; break-after: page !important; page-break-inside: avoid !important; break-inside: avoid !important; ' + (mode === 'vertical_rotate' ? 'transform: rotate(90deg) !important;' : '') + ' }' +
-        '.single-barcode-sticker:last-child { page-break-after: auto !important; break-after: auto !important; }'
-    );
+    setDynamicPageRule(getBarcodePrintCss(pageW, pageH, mode));
 
     let printDiv = document.getElementById('printArea') || Object.assign(document.createElement('div'), { id: 'printArea' });
     document.body.appendChild(printDiv);
@@ -1709,6 +1730,7 @@ function printAllPurchaseInvoiceBarcodes() {
     printDiv.innerHTML = html;
     setTimeout(function() { window.print(); }, 150);
 }
+
 // ==========================================
 // 13. مصمم الباركود وطباعة الفواتير (A4 + 80mm + رصيد الحساب)
 // ==========================================
