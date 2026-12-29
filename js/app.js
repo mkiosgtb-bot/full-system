@@ -3596,3 +3596,212 @@ if (currentUserRole) {
     const inp = document.getElementById('loginPasswordInput');
     if (inp) inp.focus();
 }
+
+// =========================================================================
+// إضافة تسوية العجز والزيادة لمحضر الجرد دون تعديل الكود الأصلي
+// =========================================================================
+(function upgradeStocktakingWithAdjustments() {
+    const origOpen = window.openStocktakingModal;
+    const origRender = window.renderStocktakingBody;
+
+    window.openStocktakingModal = function() {
+        if (typeof origOpen === 'function') origOpen();
+        const isAdmin = currentUserRole === 'admin';
+        if (!isAdmin) return;
+
+        // إضافة زرار الاعتماد الكامل في شريط الأدوات
+        const printBtn = document.querySelector('#uModalToolbar button');
+        if (printBtn && !document.getElementById('btnSettleAllStk')) {
+            const settleAllBtn = document.createElement('button');
+            settleAllBtn.type = 'button';
+            settleAllBtn.id = 'btnSettleAllStk';
+            settleAllBtn.className = 'btn-primary';
+            settleAllBtn.style.background = '#0f766e';
+            settleAllBtn.innerHTML = '✅ اعتماد وتسوية الزيادة والنقص بالكامل';
+            settleAllBtn.onclick = applyAllStocktakingAdjustments;
+            printBtn.parentNode.insertBefore(settleAllBtn, printBtn);
+        }
+
+        // إضافة عمود "تسوية" في رأس الجدول
+        const headRow = document.querySelector('#stkPrintWrapper thead tr');
+        if (headRow && !headRow.querySelector('.stk-act-th')) {
+            const th = document.createElement('th');
+            th.className = 'stk-act-th no-print';
+            th.style.cssText = 'border:1.5px solid #000; padding:6px 2px;';
+            th.innerText = 'تسوية';
+            headRow.appendChild(th);
+        }
+
+        window.renderStocktakingBody(false);
+    };
+
+    window.renderStocktakingBody = function(isForPrint) {
+        if (typeof origRender === 'function') origRender(isForPrint);
+        if (isForPrint) return;
+
+        const isAdmin = currentUserRole === 'admin';
+        const rows = document.querySelectorAll('#stkTbody tr');
+
+        rows.forEach(function(tr) {
+            const cells = tr.querySelectorAll('td');
+            if (cells.length < 7) return;
+
+            const code = cells[1].innerText.trim();
+            const bookQty = parseFloat(cells[5].innerText) || 0;
+            const prod = (products || []).find(function(p) { return String(p.code) === code; });
+            const cost = prod ? getProductAvgCost(prod) : 0;
+
+            // تحويل خانة الجرد الفعلي لخانة كتابة تفاعلية
+            cells[6].innerHTML =
+                '<input type="number" class="stk-live-actual" data-code="' + code + '" data-book="' + bookQty + '" data-cost="' + cost + '" value="' + bookQty + '" min="0" ' +
+                'oninput="onLiveStocktakingInput(\'' + code + '\')" style="width:90%; padding:4px; text-align:center; font-weight:bold; border:1.5px solid #2563eb; border-radius:6px;">';
+
+            if (isAdmin && !tr.querySelector('.stk-act-td')) {
+                const td = document.createElement('td');
+                td.className = 'stk-act-td no-print';
+                td.style.cssText = 'border:1px solid #000; padding:4px 2px;';
+                td.innerHTML = '<button type="button" class="btn-primary" style="padding:4px 7px; font-size:0.78rem;" onclick="applySingleStocktakingAdjustment(\'' + code + '\')">اعتماد</button>';
+                tr.appendChild(td);
+            }
+        });
+    };
+
+    window.onLiveStocktakingInput = function(code) {
+        const inp = document.querySelector('.stk-live-actual[data-code="' + code + '"]');
+        if (!inp) return;
+
+        const bookQty = parseFloat(inp.getAttribute('data-book')) || 0;
+        const cost = parseFloat(inp.getAttribute('data-cost')) || 0;
+        const actualQty = parseFloat(inp.value);
+        const tr = inp.closest('tr');
+        const cells = tr ? tr.querySelectorAll('td') : [];
+
+        const diff = isNaN(actualQty) ? 0 : (actualQty - bookQty);
+        const moneyDiff = Math.abs(diff) * cost;
+
+        // تحديث عمود التكلفة/الفرق وعمود الإجمالي/القيمة لحظياً
+        if (cells[7] && cells[8]) {
+            if (diff < 0) {
+                cells[7].innerHTML = '<span style="color:#dc2626; font-weight:bold;">عجز (' + diff + ')</span>';
+                cells[8].innerHTML = '<strong style="color:#dc2626;">-' + moneyDiff.toFixed(2) + '</strong>';
+            } else if (diff > 0) {
+                cells[7].innerHTML = '<span style="color:#16a34a; font-weight:bold;">زيادة (+' + diff + ')</span>';
+                cells[8].innerHTML = '<strong style="color:#16a34a;">+' + moneyDiff.toFixed(2) + '</strong>';
+            } else {
+                cells[7].innerText = cost.toFixed(2);
+                cells[8].innerHTML = '<strong>' + (bookQty * cost).toFixed(2) + '</strong>';
+            }
+        }
+        refreshLiveStocktakingBar();
+    };
+
+    function refreshLiveStocktakingBar() {
+        const bar = document.getElementById('stkSummaryBar');
+        if (!bar) return;
+        let shortage = 0, surplus = 0;
+
+        document.querySelectorAll('.stk-live-actual').forEach(function(inp) {
+            const book = parseFloat(inp.getAttribute('data-book')) || 0;
+            const cost = parseFloat(inp.getAttribute('data-cost')) || 0;
+            const actual = parseFloat(inp.value);
+            if (!isNaN(actual)) {
+                const diff = actual - book;
+                if (diff < 0) shortage += Math.abs(diff) * cost;
+                else if (diff > 0) surplus += diff * cost;
+            }
+        });
+
+        let diffBadge = document.getElementById('stkLiveDiffBadge');
+        if (!diffBadge) {
+            diffBadge = document.createElement('span');
+            diffBadge.id = 'stkLiveDiffBadge';
+            bar.appendChild(diffBadge);
+        }
+        diffBadge.innerHTML =
+            ' | <span style="color:#dc2626;">العجز: -' + shortage.toFixed(2) + ' ج.م</span>' +
+            ' | <span style="color:#16a34a;">الزيادة: +' + surplus.toFixed(2) + ' ج.م</span>';
+    }
+
+    function commitSingleStockDiff(code, actualQty, whFilter) {
+        const prod = products.find(function(p) { return String(p.code) === String(code); });
+        if (!prod) return false;
+
+        const mainQ = parseFloat(prod.stockMain) || 0;
+        const subQ = parseFloat(prod.stockSub) || 0;
+        const bookQty = whFilter === 'main' ? mainQ : (whFilter === 'sub' ? subQ : (mainQ + subQ));
+        const diff = actualQty - bookQty;
+        if (diff === 0) return false;
+
+        const cost = getProductAvgCost(prod);
+        const moneyDiff = Math.abs(diff) * cost;
+        const dateStr = new Date().toLocaleDateString('ar-EG');
+        const timeStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+
+        if (whFilter === 'sub') prod.stockSub = actualQty;
+        else if (whFilter === 'main') prod.stockMain = actualQty;
+        else {
+            prod.stockMain = Math.max(0, mainQ + diff);
+            if (mainQ + diff < 0) prod.stockSub = Math.max(0, subQ + (mainQ + diff));
+        }
+
+        if (moneyDiff > 0) {
+            treasury.transactions.unshift({
+                date: dateStr,
+                time: timeStr,
+                type: diff < 0 ? 'مصروفات' : 'إيداع',
+                method: 'cash',
+                amount: moneyDiff,
+                note: (diff < 0 ? 'عجز جرد مخزن: ' : 'زيادة جرد مخزن: ') + prod.name + ' (' + (diff > 0 ? '+' : '') + diff + ')'
+            });
+        }
+        return true;
+    }
+
+    window.applySingleStocktakingAdjustment = function(code) {
+        if (currentUserRole !== 'admin') return alert('🔒 متاح للمدير فقط!');
+        const inp = document.querySelector('.stk-live-actual[data-code="' + code + '"]');
+        if (!inp) return;
+
+        const actualQty = parseFloat(inp.value);
+        const bookQty = parseFloat(inp.getAttribute('data-book')) || 0;
+        if (isNaN(actualQty) || actualQty < 0) return alert('⚠️ أدخل عدداً صحيحاً!');
+        if (actualQty === bookQty) return alert('ℹ️ الكمية متطابقة، لا يوجد عجز أو زيادة.');
+
+        const whFilter = document.getElementById('stkWhFilter').value;
+        if (!confirm('هل تريد اعتماد تسوية الزيادة/النقص لهذا الصنف؟')) return;
+
+        commitSingleStockDiff(code, actualQty, whFilter);
+        saveAll();
+        window.renderStocktakingBody(false);
+        alert('✅ تم تعديل رصيد المخزن وترحيل الفرق للخزينة بنجاح!');
+    };
+
+    window.applyAllStocktakingAdjustments = function() {
+        if (currentUserRole !== 'admin') return alert('🔒 متاح للمدير فقط!');
+        const whFilter = document.getElementById('stkWhFilter').value;
+        const inputs = Array.from(document.querySelectorAll('.stk-live-actual'));
+        let changed = 0;
+
+        inputs.forEach(function(inp) {
+            const book = parseFloat(inp.getAttribute('data-book')) || 0;
+            const actual = parseFloat(inp.value);
+            if (!isNaN(actual) && actual >= 0 && actual !== book) changed++;
+        });
+
+        if (changed === 0) return alert('ℹ️ لا توجد أي فروقات (عجز أو زيادة) لتسويتها.');
+        if (!confirm('⚠️ سيتم اعتماد تسوية (' + changed + ') صنف وتحديث المخزن والخزينة. متابعة؟')) return;
+
+        inputs.forEach(function(inp) {
+            const code = inp.getAttribute('data-code');
+            const book = parseFloat(inp.getAttribute('data-book')) || 0;
+            const actual = parseFloat(inp.value);
+            if (!isNaN(actual) && actual >= 0 && actual !== book) {
+                commitSingleStockDiff(code, actual, whFilter);
+            }
+        });
+
+        saveAll();
+        window.renderStocktakingBody(false);
+        alert('✅ تم اعتماد وتسوية الزيادة والنقص لـ (' + changed + ') صنف بنجاح!');
+    };
+})();
