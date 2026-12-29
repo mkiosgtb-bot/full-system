@@ -673,3 +673,39 @@ button:active { transform: translateY(0); }
         line-height: 1.4 !important;
     }
 }
+
+
+/* ==========================================
+   تنسيق الطباعة الاحترافي المتوازن (بدون تداخل)
+   ========================================== */
+@media screen {
+    #printArea { display: none !important; }
+}
+
+@media print {
+    body > *:not(#printArea) { display: none !important; }
+    html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+    }
+    #printArea {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100%;
+        direction: rtl;
+    }
+    .no-print { display: none !important; }
+
+    /* تنسيق افتراضي نظيف للجداول المطبوعة دون إجبارها على خطوط عملاقة تكسر العرض */
+    #printArea table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+    }
+    #printArea table th,
+    #printArea table td {
+        border: 1.5px solid #000 !important;
+        word-wrap: break-word !important;
+    }
+}
