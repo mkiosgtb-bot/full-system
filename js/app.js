@@ -842,7 +842,15 @@ function filterInventory() {
 
     const query = (document.getElementById('inventorySearch') ? document.getElementById('inventorySearch').value : '').trim().toLowerCase();
     const whFilter = document.getElementById('inventoryWhFilter') ? document.getElementById('inventoryWhFilter').value : 'all';
-    const isAdmin = currentUserRole === 'admin';
+    const isAdmin = (currentUserRole === 'admin' || sessionStorage.getItem('erp_logged_role') === 'admin');
+
+    // ضمان تطابق أعمدة رأس الجدول مع الصلاحية الحالية
+    const invTable = tbody.closest('table');
+    if (invTable) {
+        invTable.querySelectorAll('thead .admin-only').forEach(function(th) {
+            th.style.display = isAdmin ? '' : 'none';
+        });
+    }
 
     const rowsHtml = [];
     const totalProducts = (products || []).length;
@@ -873,13 +881,13 @@ function filterInventory() {
                 '<td>' + mainQ + '</td>' +
                 '<td>' + subQ + '</td>' +
                 '<td><strong style="color:' + (totQ <= 5 ? '#dc2626' : '#1e3a8a') + ';">' + totQ + '</strong></td>' +
-                (isAdmin ? '<td>' + (p.buyPrice || 0).toFixed(2) + '</td>' : '') +
-                '<td>' + (p.wholesalePrice || p.sellPrice || 0).toFixed(2) + '</td>' +
-                '<td><strong>' + (p.sellPrice || 0).toFixed(2) + '</strong></td>' +
+                '<td class="admin-only" style="display:' + (isAdmin ? '' : 'none') + ';">' + (parseFloat(p.buyPrice) || 0).toFixed(2) + '</td>' +
+                '<td>' + (parseFloat(p.wholesalePrice || p.sellPrice) || 0).toFixed(2) + '</td>' +
+                '<td><strong>' + (parseFloat(p.sellPrice) || 0).toFixed(2) + '</strong></td>' +
                 '<td><button class="btn-save" style="padding:4px 8px;" onclick="printProductBarcode(\'' + p.code + '\', \'' + safeName + '\', ' + Math.max(1, totQ) + ')">🏷️</button></td>' +
                 '<td><button class="btn-primary" style="padding:4px 8px; background:#0f4c81;" onclick="openProductMovementCard(\'' + p.code + '\')">📊</button></td>' +
-                (isAdmin ? '<td><button class="btn-primary" style="padding:4px 8px;" title="تعديل" onclick="editInventoryItem(\'' + p.code + '\')">✏️</button> <button class="btn-sm" style="background:#f59e0b; color:#fff; padding:4px 7px;" title="تصفير الرصيد" onclick="zeroProductStock(\'' + p.code + '\')">0</button></td>' : '') +
-                (isAdmin ? '<td><button class="btn-clear" style="padding:4px 8px;" title="حذف الصنف" onclick="deleteInventoryItem(\'' + p.code + '\')">🗑️</button></td>' : '') +
+                '<td class="admin-only" style="display:' + (isAdmin ? '' : 'none') + ';"><button class="btn-primary" style="padding:4px 8px;" title="تعديل" onclick="editInventoryItem(\'' + p.code + '\')">✏️</button> <button class="btn-sm" style="background:#f59e0b; color:#fff; padding:4px 7px;" title="تصفير الرصيد" onclick="zeroProductStock(\'' + p.code + '\')">0</button></td>' +
+                '<td class="admin-only" style="display:' + (isAdmin ? '' : 'none') + ';"><button class="btn-clear" style="padding:4px 8px;" title="حذف الصنف" onclick="deleteInventoryItem(\'' + p.code + '\')">🗑️</button></td>' +
             '</tr>'
         );
 
@@ -888,6 +896,8 @@ function filterInventory() {
 
     tbody.innerHTML = rowsHtml.join('') || '<tr><td colspan="12" style="color:#64748b; padding:15px;">لا توجد أصناف مطابقة.</td></tr>';
 }
+
+
 function renderItemHistory() {
     const tbody = document.getElementById('itemHistoryBody');
     if (!tbody) return;
@@ -3596,7 +3606,6 @@ if (currentUserRole) {
     const inp = document.getElementById('loginPasswordInput');
     if (inp) inp.focus();
 }
-
 // =========================================================================
 // إضافة تسوية العجز والزيادة لمحضر الجرد دون تعديل الكود الأصلي
 // =========================================================================
