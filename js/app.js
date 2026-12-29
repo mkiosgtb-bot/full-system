@@ -1709,6 +1709,18 @@ function openBarcodeDesignerModal() {
             '<div style="font-size:0.82rem; color:#475569; margin-bottom:6px; font-weight:bold;">معاينة حية للاستيكر:</div>' +
             '<div id="bcPreviewBox" style="display:inline-flex; justify-content:center; align-items:center; background:#fff; border:1.5px solid #000; border-radius:4px; overflow:hidden;"></div>' +
         '</div>' +
+
+
+'<div style="margin-bottom:10px; background:#eff6ff; padding:8px; border-radius:8px; text-align:center;">' +
+    '<label style="font-weight:bold; color:#1e3a8a;">🔄 اتجاه الطباعة: </label>' +
+    '<select id="bc_orient" onchange="refreshBcPreview()" style="padding:4px 8px; border-radius:6px; font-weight:bold;">' +
+        '<option value="horizontal"' + (s.orientationMode === 'horizontal' ? ' selected' : '') + '>↔️ بالعرض الطبيعي</option>' +
+        '<option value="vertical_rotate"' + (s.orientationMode === 'vertical_rotate' ? ' selected' : '') + '>↕️ بالطول (لف 90 درجة)</option>' +
+        '<option value="swap_dims"' + (s.orientationMode === 'swap_dims' ? ' selected' : '') + '>🔄 عكس العرض والارتفاع</option>' +
+    '</select>' +
+'</div>' +
+
+
         '<div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:12px;">' +
             '<div><label style="font-size:0.82rem; font-weight:bold;">العرض (مم):</label><input type="number" id="bc_w" value="' + s.widthMm + '" oninput="refreshBcPreview()" style="width:100%;"></div>' +
             '<div><label style="font-size:0.82rem; font-weight:bold;">الارتفاع (مم):</label><input type="number" id="bc_h" value="' + s.heightMm + '" oninput="refreshBcPreview()" style="width:100%;"></div>' +
@@ -1740,6 +1752,10 @@ function refreshBcPreview() {
     barcodeSettings.showName = document.getElementById('bc_sn').checked;
     barcodeSettings.showCode = document.getElementById('bc_sk').checked;
     barcodeSettings.showPrice = document.getElementById('bc_sp').checked;
+
+const orientEl = document.getElementById('bc_orient');
+if (orientEl) barcodeSettings.orientationMode = orientEl.value;
+
 
     const box = document.getElementById('bcPreviewBox');
     if (!box) return;
