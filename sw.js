@@ -5,7 +5,7 @@ const ASSETS_TO_CACHE = [
   './css/style.css',
   './js/app.js',
   './manifest.json',
-  './image/WhatsApp Image 2026-12-28 at 2.59.21 PM.jpeg'
+  './image/1.jpeg'
 ];
 
 self.addEventListener('install', function(event) {
